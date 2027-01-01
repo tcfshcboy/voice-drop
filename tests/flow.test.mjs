@@ -1,0 +1,120 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {sandbox} from '../server/sandbox.mjs'
+import {api,production} from '../server/api.ts'
+import {blankPage,defaultDraft,policyVersion,maxBytes,plateFor,categories,issue} from '../src/model.ts'
+const file={type:'image/png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='}
+const requestId=()=>crypto.randomUUID().replaceAll('-','')
+function submission(d={}){
+  return {requestId:requestId(),agreed:true,policy:policyVersion,draft:{...defaultDraft(),category:'靠北',pages:[{...blankPage(),text:'微風'}],...d}}
+}
+const media=()=>({...blankPage(),media:file})
+function fixture(){
+  const db=sandbox()
+  async function call(route,b,who='student',expect=200){
+    const result=await api(new Request('https://local.test/api/'+route,{method:'POST',headers:{
+      'content-type':'application/json',authorization:'Bearer '+who},body:JSON.stringify(b)}),db.config)
+    const answer=await result.json()
+    assert.equal(result.status,expect,answer.error)
+    return answer
+  }
+  return {...db,call}
+}
+test('A:I, link and private file, no identity leak to inbox, retry before limit',async()=>{
+  const {call,files,rows}=fixture()
+  const b=submission({videoUrl:'https://example.org/path?t=5',pages:[{...blankPage(),text:'=普通文字'},media()]})
+  const first=await call('submit',b)
+  assert.match(first.id,/^VD-[a-f0-9]{32}$/)
+  assert.deepEqual(await call('submit',b),first)
+  await call('submit',submission(),'student',429)
+  assert.equal(files.size,1);assert.equal(rows.length,2)
+  assert.equal(rows[1][3],"'=普通文字");assert.equal(rows[1][4],'有')
+  assert.ok(rows[1][5]);assert.equal(rows[1][7],'一中生投稿')
+  assert.equal(rows[1][8],b.draft.videoUrl);assert.equal(rows[1][9],'')
+  const records=await call('list',{},'editor')
+  assert.equal(records.items.length,1)
+  assert.ok(!JSON.stringify(records).includes('student@example.invalid'))
+  assert.deepEqual(await call('media',{id:first.id,index:1},'editor'),file)
+  await call('media',{id:first.id,index:1},'visitor',403)
+})
+test('link only / no attachment / file only',async()=>{
+  for(const data of [{videoUrl:'https://example.org/x'},{},{pages:[media()]}]){
+    const {call,rows}=fixture()
+    await call('submit',submission(data),'visitor')
+    assert.equal(rows[1][8],data.videoUrl||'')
+    assert.equal(rows[1][7],'一般投稿')
+    assert.equal(!!rows[1][5],!!data.pages)
+    assert.equal(rows[1][4],Object.keys(data).length?'有':'沒有')
+  }
+})
+test('private folder, upload or sheet failure cannot acknowledge; lost ack can retry',async()=>{
+  for(const flag of ['shared','upload','sheet','flush']){
+    const {call,failures,rows}=fixture()
+    const b=submission({pages:[media()]})
+    failures[flag]=true
+    const r=await call('submit',b,'visitor',503)
+    assert.ok(!r.id&&!r.stored)
+    failures[flag]=false
+    const again=await call('submit',b,'visitor')
+    assert.equal(again.id,rows[1][10]);assert.equal(rows.length,2)
+  }
+})
+test('10 MiB boundary, both pages count, disallow unsupported or mislabeled content',async()=>{
+  const {call}=fixture()
+  const bytes=Buffer.alloc(maxBytes);Buffer.from(file.data,'base64').copy(bytes)
+  const page={...blankPage(),media:{type:file.type,data:bytes.toString('base64')}}
+  assert.equal(issue(submission({pages:[page]}).draft,true),'')
+  assert.match(issue(submission({pages:[page,media()]}).draft,true),/10 MiB/)
+  await call('submit',submission({pages:[{...media(),media:{...file,type:'video/mp4'}}]}),'student',400)
+  await call('submit',submission({pages:[page]}))
+})
+test('invalid classes, links, limits, client-selected fonts and plates',async()=>{
+  const {call}=fixture(),p={...blankPage(),text:'你好'}
+  for(const draft of [{category:'未知'},{category:'遺失物',sub:7},{plate:2},{videoUrl:'javascript:alert(1)'},{pages:[{...p,font:1}]},
+      {pages:[{...p,text:'風'.repeat(60)},p]},{pages:[p,p,p]},{pages:[blankPage()]},{pages:[{...p,media:file}]}]){
+    await call('submit',submission(draft),'student',400)
+  }
+  await call('submit',{...submission(),agreed:false},'visitor',400)
+  await call('submit',{...submission(),website:'spam'},'visitor',400)
+  await call('list',{},'visitor',403)
+  await call('me',{},'anonymous',401)
+  assert.throws(()=>production({}))
+})
+test('plate rules and category limits',()=>{
+  assert.deepEqual(categories.map(s=>s.max),[60,60,120,150,60,60,60,60])
+  for(const student of [true,false]){
+    assert.deepEqual(categories.map(s=>plateFor({category:s.id,sub:s.choices?.[0]},student)),[student?1:2,student?3:4,5,8,0,7,10,0])
+  }
+})
+test('edit, immutable original, two-device revision, reopen, publication',async()=>{
+  const {call}=fixture()
+  const b=submission(),{id}=await call('submit',b)
+  const r=(rev,action,extra={},code=200)=>call('review',{id,rev,action,draft:b.draft,...extra},'editor',code)
+  await r(1,'publish',{},409)
+  await r(1,'save',{draft:{...b.draft,plate:2}},400)
+  b.draft.pages[0].font=1;b.draft.pages[0].text='新的微風'
+  const saved=await r(1,'save')
+  assert.equal(saved.original.pages[0].text,'微風')
+  assert.equal(saved.draft.pages[0].font,1)
+  await r(1,'approve',{},409)
+  await r(2,'approve')
+  await r(3,'reopen')
+  await r(4,'approve')
+  await r(5,'publish',{postUrl:'invalid'},400)
+  const pub=await r(5,'publish',{postUrl:'https://example.com/p'})
+  assert.equal(pub.status,'published')
+  await r(6,'publish',{postUrl:pub.postUrl},409)
+})
+test('special submissions cannot become regular posts',async()=>{
+  const {call}=fixture()
+  const b=submission({category:'假訊息'})
+  const {id}=await call('submit',b)
+  await call('review',{id,rev:1,action:'approve',draft:b.draft},'editor',409)
+  const closed=await call('review',{id,rev:1,action:'resolve',draft:b.draft},'editor')
+  assert.equal(closed.status,'resolved')
+})
+test('opaque or malformed success never reaches the user',async()=>{
+  const {call,config}=fixture()
+  config.store=async()=>({stored:true})
+  await call('submit',submission(),'visitor',503)
+})
