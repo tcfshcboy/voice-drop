@@ -1,102 +1,31 @@
-# 🍡靠北臺中一中投稿系統 v3.0
+# 🍡 靠北臺中一中 · Voice Drop v4
 
-> 2026 全新改版 - 這是一中生為一中生打造的校園投稿平台。
+分支為測試版本。保留原本的 GitHub Pages 網站，請勿將這個分支當作靜態網站直接部署到正式站。新版需要同源 API。
 
-> Powered by 🍡 Dango Power & Google Cloud.
+## 開發與驗證
 
-## 🌟 核心特色 (Core Features)
+使用 Node.js 24，執行 npm ci、npm test、npm run build。接著執行 npm run demo，開啟 http://127.0.0.1:43787/ 。此模式僅監聽本機，透過記憶體內的 Google 服務替身執行 server/Bridge.gs，重啟即清空。前端開發可另外執行 npm run dev。
 
-### 🎨 沉浸式體驗 (UI/UX)
-*   **Gen Z 美學**：採用暗黑模式 (Dark Mode) 與高對比霓虹配色 (Lime/Cyan/Fuchsia)。
-*   **動態吉祥物**：可愛的 Dango 糰子會根據你選擇的分類改變表情 (🍡✨, 🍡🤥, 🍡📜)。
-*   **RWD 響應式**：手機、平板、電腦完美支援。
+另可執行 npx vite build --mode practice 建立單一分頁內的操作練習版。這是純前端示範，重新整理會清空。不含 API、登入驗證或雲端儲存，絕不可用來收真稿。部署正式測試前需重新執行 npm run build。
 
-### 🔐 身分驗證與安全 (Security)
-*   **Google Sign-In 整合**：捨棄傳統表單，改用 Google 官方登入 API，杜絕機器人濫用。
-*   **自動身分標註**：
-    *   **一中生投稿**：系統自動偵測 `@std.tcfsh.tc.edu.tw` 網域，自動標記。
-    *   **一般投稿**：其他 Google 帳號自動標記為一般身分。
-*   **隱私保護**：前端介面承諾不公開個資，僅後台留存以供審核查證。
+## 隔離測試服務
 
-### 📝 投稿功能 (Submission)
-*   **詳細審稿細則**：內建分類明確的紅/綠/橘燈規則卡片，涵蓋歧視、仇恨言論與虛假訊息規範。
-*   **圖片上傳**：支援圖片(PNG、JPG)、影片(MP4、MOV)等格式直接投稿，透過 GAS 自動轉碼 Base64 並上傳至 Google Drive。
-*   **超大容量**：單檔上傳限制由 5MB 提升至 50MB。
-*   **備案欄位**：提供外部媒體連結欄位（IG, YouTube, 雲端硬碟），可解決大檔案傳輸不穩的問題。
-*   **分類引導**：針對靠北、告白、詩文等 8 大分類提供專屬字數限制與提示。
+1. 為試用新建未共用的 Google Sheet 與 My Drive 私有資料夾。不要沿用真實回覆表或附件。第一張工作表 A1 至 M1 依序填入下行以定位欄位。
 
-## 🛠️ 技術棧 (Tech Stack)
-
-*   **Frontend**: [React 19](https://react.dev/) + [TypeScript](https://www.typescriptlang.org/)
-*   **Build Tool**: [Vite](https://vitejs.dev/)
-*   **Styling**: [Tailwind CSS](https://tailwindcss.com/) (CDN via index.html)
-*   **Animation**: [Framer Motion](https://www.framer.com/motion/)
-*   **Icons**: [Lucide React](https://lucide.dev/)
-*   **Backend**: Google Apps Script (Serverless) + Google Sheets + Google Drive
-
-## 🚀 快速開始 (Quick Start)
-
-### 1. 安裝依賴 (Install)
-
-請確保您的電腦已安裝 [Node.js](https://nodejs.org/) (建議 v20+)。
-
-```bash
-npm install
+```
+時間戳記	同意規則	投稿分類	投稿內容	有無圖片	圖片連結	投稿信箱	投稿身份	外部媒體連結	第 1 欄	VD_ID	VD_RECORD	VD_REQUEST
 ```
 
-### 2. 環境設定 (Configuration)
+2. 原資料格式 A 到 I 不變，J 保留，K 到 M 是 v4 專用欄。僅列出有 v4 識別碼的資料。新表如需公告，另建「公告」工作表，A2 至 D2 分別為標題、內文、顯示日期與「是」。管理者不要直接編輯紀錄欄。
+3. 在測試表綁定獨立 Apps Script，使用 server/Bridge.gs。指令碼屬性設定 SPREADSHEET_ID、SHEET_ID（工作表 gid）、PRIVATE_FOLDER_ID 與高熵的 GAS_SECRET（至少 32 字元）。只使用獨立測試部署。Web App 以擁有者執行，由後端轉送請求，連線使用 HTTPS 和共同密鑰。未授權請求不能讀取資料。勿把密鑰放在程式、瀏覽器或 Git。
+4. 部署同站 API 時以私密環境設定 GAS_URL、GAS_SECRET、GOOGLE_CLIENT_ID 與 ADMIN_SUB（指定 Google 管理帳號的 sub）。SCHOOL_HD 預設 std.tcfsh.tc.edu.tw，實測學校帳號後再確認。Google Web OAuth client 僅新增測試站的精確來源。不可將模擬登入部署為真實服務。
+5. Worker 進入點為 server/worker.ts，設定見 wrangler.jsonc。正式打包用 npm run build。也可在本機設定相同環境變數後以 npm start 驗證。前端只取得 Google client ID，後端核對 Google 簽發的身分及每次管理操作。切換正式服務前需額外核對權限、配額與主機限制。
+6. 先用假資料分別測試純文字、連結、圖片、影片、雙版、錯誤附件、逾時重送、同時修改、不同 Google 身分與一般帳戶嘗試進入後台。確認拿到回執的稿件都能在管理端開啟。正式 v3 附件權限與歷史稿件要另外盤點。
 
-打開 `App.tsx`，修改以下兩個關鍵變數：
+## 產品邊界
 
-```typescript
-// Google Apps Script 部署網址
-const GOOGLE_SCRIPT_URL = "YOUR_GAS_WEB_APP_URL";
+投稿端固定粉圓。小編能使用粉圓、芫荽與系統黑體，輸出由當前瀏覽器產生，裝置的字型與表情符號可能有差異。特殊件須人工處理。此版支援核准與手動發布紀錄，不會對社群平台發文。移除為可復原的封存。撤文指引為暫擬文字，上線前仍需確認。
 
-// Google Cloud Console 憑證 ID
-const GOOGLE_CLIENT_ID = "YOUR_CLIENT_ID.apps.googleusercontent.com";
-```
+附件總量上限 10 MiB，JPG、PNG、GIF、WebP、MP4、WebM。檔頭檢查並非完整內容審查。若有疑似寫入中斷，先用原請求重試並核對私有附件及稿號，勿批次清除。操作紀錄保留原稿、當前版本和版次，不提供完整歷次還原。一般審稿清單不提供投稿者信箱。
 
-### 3. 開發模式 (Dev)
-
-啟動本地伺服器。
-*注意：本地開發時 (`localhost`) Google Sign-In 可能會顯示「授權錯誤」，這是正常的，需部署到與 Google Cloud Console 設定相符的網域才能正常登入。*
-
-```bash
-npm run dev
-```
-
-### 4. 建置專案 (Build)
-
-```bash
-npm run build
-```
-
-## 📦 Google Apps Script 設定 (Backend Setup)
-
-本專案依賴 Google Apps Script 接收資料。請確保您的 Google Sheet 具有以下欄位順序：
-
-| 欄位順序 | 欄位名稱 | 說明 |
-| :--- | :--- | :--- |
-| 1 | 時間 | 自動記錄 |
-| 2 | 同意規則 | 是/否 |
-| 3 | 分類 | 靠北/告白/詩文... |
-| 4 | 內容 | 投稿內文 |
-| 5 | 有無圖片 | 有/沒有 |
-| 6 | 圖片連結 | Google Drive 連結 |
-| 7 | Email | 投稿者 Google 信箱 |
-| 8 | 身分標籤 | 一中生投稿 / 一般投稿 |
-
-**部署提醒：**
-每次修改 GAS 程式碼後，必須執行 **「部署」 -> 「管理部署」 -> 「建立新版本」**，更新後的程式碼才會生效。
-
-## ⚠️ Google Cloud Console 設定注意
-
-為了讓 Google Sign-In 正常運作，請至 [Google Cloud Console](https://console.cloud.google.com/):
-1.  建立 OAuth 2.0 用戶端 ID。
-2.  在 **「已授權的 JavaScript 來源」** 加入您的部署網址 (例如 `https://tcfshcboy.github.io`)。
-3.  **不要**在「已授權的重新導向 URI」填寫任何內容 (除非您有特殊後端需求)。
-
-## 📜 版權 (License)
-
-Designed by [TCFSH_CBOY](https://www.instagram.com/tcfsh_cboy/).
-MIT License.
+字體授權見 public/fonts/Huninn-OFL.txt 與 Iansui-OFL.txt。底板為客戶提供的專案素材。

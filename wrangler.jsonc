@@ -1,0 +1,6 @@
+{
+  "name":"voice-drop-staging",
+  "main":"server/worker.ts",
+  "compatibility_date":"2026-06-01",
+  "assets":{"directory":"./dist","binding":"ASSETS"}
+}
