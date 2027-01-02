@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build --mode pages --base=/voice-drop/",
+    "build:check": "tsc --noEmit && vite build --mode pages-check --base=/voice-drop/check/ --outDir dist/check",
     "test": "node --test tests/*.test.mjs",
     "demo": "node server/local.mjs --demo",
     "start": "node server/local.mjs"

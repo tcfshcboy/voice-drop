@@ -12,6 +12,7 @@ import {Guides} from './src/Guidance.tsx'
 import './src/style.css'
 
 type Step='rules'|'login'|'category'|'edit'|'confirm'|'done'|'admin'
+const checking=import.meta.env.MODE==='pages-check'
 function Rules({go,news}:{go:()=>void;news:News|null}){
   const [accept,setAccept]=useState(false)
   return <div className="welcome">
@@ -20,7 +21,7 @@ function Rules({go,news}:{go:()=>void;news:News|null}){
       <h1>靠北臺中一中<span>投稿系統</span></h1>
       <p>不論靠北或告白，快速「稿定」!<br/>選好分類，寫下心聲，預覽你的專屬圖卡。</p>
       <div className="samples" aria-hidden="true">
-        {[5,3,1].map((n,i)=><div key={n} className="sample"><img src={'/plates/'+n+'.png'} alt=""/>
+        {[5,3,1].map((n,i)=><div key={n} className="sample"><img src={import.meta.env.BASE_URL+'plates/'+n+'.png'} alt=""/>
           <div>{['寫給午後的風','你笑起來，\n很像夏天。','今天放學後，\n誰把夕陽調成了\n芒果冰的顏色？'][i]}</div></div>)}
       </div>
     </section>
@@ -31,7 +32,7 @@ function Rules({go,news}:{go:()=>void;news:News|null}){
       <label className="accept"><input type="checkbox" checked={accept} onChange={e=>setAccept(e.target.checked)}/>我已閱讀並同意相關規則</label>
       <button className="primary" disabled={!accept} onClick={go}>開始投稿<ArrowRight/></button>
       <small>送出時會記錄 Google 信箱，圖卡不會自動顯示信箱。<br/>
-        <a href="/privacy.html" target="_blank" rel="noopener noreferrer">隱私權政策</a> · <a href="/terms.html" target="_blank" rel="noopener noreferrer">使用條款</a>
+        <a href="./privacy.html" target="_blank" rel="noopener noreferrer">隱私權政策</a> · <a href="./terms.html" target="_blank" rel="noopener noreferrer">使用條款</a>
       </small>
     </section>
   </div>
@@ -96,6 +97,7 @@ export default function App(){
   const back=(next:Step)=><button className="quiet" disabled={busy||uncertain} onClick={()=>go(next)}><ChevronLeft size={16}/>返回</button>
   const errorBox=error&&<p role="alert" className="warn">{error}</p>
   return <>
+    {checking&&<aside className="note" role="note">隔離驗收 · 限粉專帳號 · 只驗證格式，不會送進正式收件匣。請勿使用真實個資。</aside>}
     <header><div className="bar">
       <div className="brand"><svg viewBox="0 0 46 46" width="42" aria-hidden="true"><path d="M7 39L38 7" stroke="#fff4c6" strokeWidth="3" strokeLinecap="round"/><circle cx="15" cy="31" r="9" fill="#c5ff64"/><circle cx="24" cy="22" r="9" fill="white"/><circle cx="33" cy="13" r="9" fill="#ff90bd"/><g fill="#131318"><circle cx="30" cy="12" r="1.4"/><circle cx="36" cy="12" r="1.4"/></g></svg>Voice Drop</div>
       {config?.demo&&<span className="demo">{import.meta.env.MODE==='practice'?'單頁測試':'本機測試'}</span>}
@@ -114,9 +116,9 @@ export default function App(){
         {section?.choices&&<div className="sub"><b>請選擇類型</b>{section.choices.map(n=><button key={n} onClick={()=>{change({...draft,sub:n});go('edit')}}>{plates[n]}<ChevronRight size={17}/></button>)}</div>}
       </section>:
       step==='done'?<section className="narrow panel success">
-        <CheckCircle2 size={55} className="lime"/><h2>{config.demo?'測試稿已收件':'投稿已收件！'}</h2>
+        <CheckCircle2 size={55} className="lime"/><h2>{checking?'格式驗證成功，未寫入正式表':config.demo?'測試稿已收件':'投稿已收件！'}</h2>
         <p>請保留投稿編號，方便日後查詢或申請撤文。</p><code>{receipt}</code>
-        <small>{config.demo?(import.meta.env.MODE==='practice'?'這篇只存在此分頁，重新整理會清空。':'僅存於本機測試服務，重啟即清空。'):'稿件已交給小編審核。'}</small>
+        {checking?<button onClick={()=>{location.hash='#/admin'}}>檢查模擬審稿</button>:<small>{config.demo?(import.meta.env.MODE==='practice'?'這篇只存在此分頁，重新整理會清空。':'僅存於本機測試服務，重啟即清空。'):'稿件已交給小編審核。'}</small>}
         <button className="primary" onClick={()=>reset('rules')}>再投一篇<RotateCcw size={17}/></button>
       </section>:
       session&&<>
