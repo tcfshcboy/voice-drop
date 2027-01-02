@@ -86,14 +86,37 @@ function json(data:unknown,status=200){
   return Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
 }
 const receiptPattern=/^VD-[0-9a-f]{32}$/
+export const pagesOrigin='https://tcfshcboy.github.io'
 export async function api(req:Request,config:Config):Promise<Response>{
+  const origin=req.headers.get('origin')
+  const url=new URL(req.url)
+  if(origin&&origin!==url.origin&&origin!==pagesOrigin)return json({error:'請由投稿網站操作。'},403)
+  if(origin!==pagesOrigin)return handle(req,config)
+  const cors=new Headers({'Access-Control-Allow-Origin':pagesOrigin,'Vary':'Origin','Cache-Control':'no-store'})
+  const method=/^\/api\/(config|news)$/.test(url.pathname)?'GET':
+    /^\/api\/(me|submit|validate|list|review|media)$/.test(url.pathname)?'POST':''
+  if(!method)return json({error:'找不到此操作。'},404)
+  if(req.method==='OPTIONS'){
+    const requested=req.headers.get('access-control-request-headers')||''
+    if(req.headers.get('access-control-request-method')!==method||
+       (requested&&requested.toLowerCase().split(',').some(h=>!['authorization','content-type'].includes(h.trim()))))
+      return json({error:'不支援此要求。'},403)
+    cors.set('Vary','Origin, Access-Control-Request-Method, Access-Control-Request-Headers')
+    cors.set('Access-Control-Allow-Methods',method)
+    cors.set('Access-Control-Allow-Headers','Authorization, Content-Type')
+    cors.set('Access-Control-Max-Age','600')
+    return new Response(null,{status:204,headers:cors})
+  }
+  const result=req.method===method?await handle(req,config):json({error:'請求方式有誤。'},405)
+  cors.forEach((value,name)=>result.headers.set(name,value))
+  return result
+}
+async function handle(req:Request,config:Config):Promise<Response>{
   try {
     const url=new URL(req.url),route=url.pathname
     if(route==='/api/config'&&req.method==='GET')return json({demo:config.demo,clientId:config.clientId})
     if(route==='/api/news'&&req.method==='GET')return json(await config.store('news',{}))
     demand(req.method==='POST','請求方式有誤。',405)
-    const origin=req.headers.get('origin')
-    demand(!origin||origin===url.origin,'請由投稿網站操作。',403)
     const token=req.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1]
     demand(token,'請先登入。',401)
     let user:Principal
@@ -102,11 +125,14 @@ export async function api(req:Request,config:Config):Promise<Response>{
     const {email,student,admin,subject}=user
     if(config.qaOnly)demand(admin,'此測試站只開放指定的粉專 Google 帳號。',403)
     if(route==='/api/me')return json({email,student,admin})
-    if(route==='/api/submit'){
+    if(route==='/api/submit'||route==='/api/validate'){
+      if(route==='/api/validate')demand(admin,'預檢只開放粉專帳號。',403)
       const b=await readJson(req)
       demand(b?.agreed===true&&b.policy===policyVersion&&!b.website,'請先閱讀並同意現行規則。')
       demand(typeof b.requestId==='string'&&/^[a-f0-9]{32}$/.test(b.requestId),'請求編號不正確。')
       const draft=cleanDraft(b.draft,student)
+      // Pages rollout check. Never allocate a receipt or send test data to Drive.
+      if(route==='/api/validate')return json({validated:true,pages:draft.pages.length})
       const answer=await config.store('submit',{draft,subject,student,email,content:textOf(draft),policy:b.policy,requestId:b.requestId})
       demand(answer?.stored===true&&receiptPattern.test(answer.id),'尚未確認收件，請以原編號重試。',503)
       return json({id:answer.id,code:answer.code,stored:true})
