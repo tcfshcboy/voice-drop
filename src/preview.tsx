@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {Download,Expand,X} from 'lucide-react'
-import {categoryOf,plateFor,plates} from './model.ts'
+import {categoryOf,plateFor,plates,fonts} from './model.ts'
 import type {Draft,Page} from './model.ts'
 
 const segment=typeof Intl.Segmenter==='function'?new Intl.Segmenter('zh-Hant',{granularity:'grapheme'}):null
@@ -47,8 +47,8 @@ export async function render(canvas:HTMLCanvasElement,p:Page,id:number){
     if(!backgrounds.has(id))backgrounds.set(id,image('/plates/'+id+'.png').catch(e=>{backgrounds.delete(id);throw e}))
     ctx.drawImage((await backgrounds.get(id))!,0,0)
   }
-  const font=['Huninn','Iansui','sans-serif'][p.font]
-  if(p.font!==2)await document.fonts.load('60px '+font,'一中')
+  const font=fonts[p.font].family
+  if(font!=='sans-serif'&&!(await document.fonts.load('60px '+font,'一中')).length)throw Error('字型載入失敗，請稍後重試。')
   ctx.fillStyle=colors[id];ctx.textAlign='center';ctx.textBaseline='middle'
   if(!p.text.trim()){
     ctx.font='48px Huninn';ctx.globalAlpha=.5;ctx.fillText('在這裡預覽你的投稿',540,675)

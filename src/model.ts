@@ -13,18 +13,24 @@ export const categories:Category[] = [
   {id:'假訊息',title:'假訊息回報',max:60,color:'#ff8b87',hint:'提供線索，協助查證',special:true},
 ]
 export const plates=['特別處理','一中生投稿','訪客投稿','一中生告白','訪客告白','串詩文','串民調','串問答','遺失物協尋','遺失物招領','生日快樂','串新聞']
-export const fonts=['粉圓','芫荽','系統黑體']
+// Append only, because saved drafts store the index. Include a licensed @font-face in style.css.
+export const fonts=[
+  {name:'粉圓',family:'Huninn'},
+  {name:'芫荽',family:'Iansui'},
+  {name:'系統黑體',family:'sans-serif'}
+]
 export const policyVersion='v4-01'
 export const maxBytes=10*1024*1024
 export const accepted=['image/jpeg','image/png','image/gif','image/webp','video/mp4','video/webm']
 export type Asset={type:string; data?:string; key?:string}
-export type Page={text:string; font:number; align:number; size:number; media?:Asset}
+export type Page={text:string; font:number; align:number; size:number; media?:Asset; sourceIndex?:number}
 export type Draft={category:string; sub:number; plate:number; pages:Page[]; videoUrl:string}
 export type User={email:string; student:boolean; admin:boolean}
-export type Action='save'|'approve'|'return'|'archive'|'reopen'|'publish'|'resolve'
+export type Action='save'|'approve'|'return'|'archive'|'reopen'|'publish'|'resolve'|'unpublish'
 export const statuses={pending:'待審',approved:'待發布',returned:'已退件',published:'已發布',resolved:'已處理',archived:'已移除'}
 export type Status=keyof typeof statuses
-export type Entry={id:string; time:string; student:boolean; rev:number; status:Status; draft:Draft; original:Draft; postUrl?:string}
+export type Entry={id:string; code?:string; time:string; student:boolean; detectedStudent?:boolean; rev:number; status:Status; draft:Draft; original:Draft; postUrl?:string; publishedAt?:string}
+export function shortCode(it:Pick<Entry,'id'|'code'>){return it.code||it.id.slice(0,11).toUpperCase()}
 export type News={title:string; content:string; date:string}
 export const blankPage=():Page=>({text:'',font:0,align:1,size:92})
 export const defaultDraft=():Draft=>({category:'',sub:0,plate:0,pages:[blankPage()],videoUrl:''})
@@ -57,7 +63,7 @@ export function issue(d:Draft,student:boolean,editor=false):string {
   if(!Array.isArray(d.pages)||d.pages.length<1||d.pages.length>2)return '每篇須有一至兩版。'
   let bytes=0
   for(const p of d.pages){
-    if(!p||typeof p.text!=='string'||![0,1,2].includes(p.font)||![0,1,2].includes(p.align)||![56,72,92].includes(p.size))return '版面格式有誤。'
+    if(!p||typeof p.text!=='string'||!Number.isInteger(p.font)||!fonts[p.font]||![0,1,2].includes(p.align)||![56,72,92].includes(p.size))return '版面格式有誤。'
     if((!editor&&p.font!==0)||(c.special&&(p.font!==0||p.align!==1||p.size!==92)))return '此版面不支援自訂字體或樣式。'
     if(p.media){
       if(p.text||!accepted.includes(p.media.type)||(!p.media.key&&!p.media.data))return '請選取支援的附件。'
@@ -75,6 +81,7 @@ export class Problem extends Error {
 export function transition(old:Status,action:Action,special:boolean):Status {
   if(action==='reopen'&&old!=='pending'&&old!=='published')return 'pending'
   if(action==='publish'&&old==='approved'&&!special)return 'published'
+  if(action==='unpublish'&&old==='published'&&!special)return 'approved'
   if(old==='pending'){
     if(action==='save')return 'pending'
     if(action==='approve'&&!special)return 'approved'

@@ -17,8 +17,8 @@ export function Categories({draft,select}:{draft:Draft;select:(v:Draft)=>void}){
     </button>
   })}</div>
 }
-type Props={draft:Draft;student:boolean;setDraft?:(d:Draft)=>void;editor?:boolean;download?:string;children?:React.ReactNode}
-export function Editor({draft:d,student,setDraft,editor=false,children,download}:Props){
+type Props={draft:Draft;student:boolean;setDraft?:(d:Draft)=>void;editor?:boolean;download?:string;children?:React.ReactNode;detected?:boolean;setStudent?:(value:boolean)=>void}
+export function Editor({draft:d,student,setDraft,editor=false,children,download,detected,setStudent}:Props){
   const [page,setPage]=useState(0),[error,setError]=useState(''),[reading,setReading]=useState(false)
   const i=Math.min(d.pages.length-1,page),p=d.pages[i],c=categoryOf(d)
   const modify=(fields:Partial<Page>)=>setDraft?.({...d,pages:d.pages.map((v,n)=>n===i?{...v,...fields}:v)})
@@ -30,6 +30,10 @@ export function Editor({draft:d,student,setDraft,editor=false,children,download}
       <Preview draft={d} student={student} index={i} download={download}/>
       {(d.pages.length>1||(!editor&&setDraft))&&<div className="pages">
         {d.pages.map((_,j)=><button key={j} disabled={reading} aria-pressed={j===i} onClick={()=>{setPage(j);setError('')}}>第 {j+1} 版</button>)}
+        {setDraft&&editor&&d.pages.length===2&&<button onClick={()=>{
+          const pages=d.pages.map((v,n)=>({...v,sourceIndex:v.sourceIndex??n})).reverse()
+          setDraft({...d,pages});setPage(0);setError('')
+        }}>對調兩版</button>}
         {setDraft&&!editor&&(d.pages.length===1?<button disabled={reading} onClick={()=>{setDraft({...d,pages:[p,blankPage()]});setPage(1);setError('')}}><Plus size={15}/>新增第 2 版</button>:
         <button className="quiet" disabled={reading} aria-label="移除目前版面" onClick={()=>{
           if((p.text||p.media)&&!confirm('移除第 '+(i+1)+' 版？'))return
@@ -41,6 +45,11 @@ export function Editor({draft:d,student,setDraft,editor=false,children,download}
       <div className="row"><b>{c.title}{d.sub?' · '+plates[d.sub]:''}</b>
         <span className={count(d)>c.max?'warn':'muted'}>{count(d)} / {c.max} 字{d.pages.length===2?'（合計）':''}</span></div>
       {c.special&&<p className="note">本投稿不使用固定版型，將由小編特別處理。請您耐心等候發文或回應呦!</p>}
+      {editor&&<div className="row"><div>投稿身分<small style={{display:'block'}}>系統判定為{detected?'一中生':'訪客'}</small></div>
+        {setDraft&&setStudent?<div className="segments">{[true,false].map(v=><button key={String(v)} aria-pressed={student===v} onClick={()=>{
+          if(v!==student){setStudent(v);setDraft({...d,plate:0})}
+        }}>{v?'一中生':'訪客'}</button>)}</div>:<b>{student?'一中生':'訪客'}</b>}
+      </div>}
       {setDraft&&editor&&!c.special&&<label className="row">抽換底板<select value={d.plate} onChange={e=>setDraft({...d,plate:Number(e.target.value)})}>
         <option value={0}>自動選板 · {plates[auto]}</option>
         {plates.slice(1).map((title,n)=><option key={title} value={n+1} disabled={conflict(n+1,student)}>{title}</option>)}
@@ -62,7 +71,7 @@ export function Editor({draft:d,student,setDraft,editor=false,children,download}
         onChange={e=>modify({text:e.target.value})}/>:<p className="prose">{p.text}</p>)}
       {p.media&&<span className="muted"><FileImage size={16}/> {p.media.type} · 獨立一版</span>}
       {setDraft&&!p.media&&!c.special&&<>
-        {editor&&<div className="segments">{fonts.map((name,n)=><button key={name} aria-pressed={p.font===n}
+        {editor&&<div className="segments" style={{flexWrap:'wrap'}}>{fonts.map(({name},n)=><button key={name} aria-pressed={p.font===n}
           onClick={()=>modify({font:n})}>{name}</button>)}</div>}
         <div className="row"><div className="segments">{[AlignLeft,AlignCenter,AlignRight].map((Icon,n)=><button key={n} aria-label={['靠左','置中','靠右'][n]} aria-pressed={p.align===n} onClick={()=>modify({align:n})}><Icon size={17}/></button>)}</div>
         <label>字級 <select value={p.size} onChange={e=>modify({size:Number(e.target.value)})}>

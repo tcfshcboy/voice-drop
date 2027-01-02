@@ -111,6 +111,9 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 .filters{flex-wrap:wrap;gap:7px}
 .item{display:flex;justify-content:space-between;text-align:left;padding:18px;background:var(--panel);min-width:0;width:100%}
 .item>div{min-width:0}
+.queue-row{display:flex;align-items:stretch;gap:7px;min-width:0}
+.queue-row .quick{flex-shrink:0;color:var(--lime);padding:8px}
+@media(max-width:580px){.queue-row{flex-direction:column;gap:3px}.queue-row .quick{min-height:44px}}
 .item p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;margin:6px 0}
 .item>svg{flex-shrink:0}
 .tags{flex-wrap:wrap;gap:6px}
