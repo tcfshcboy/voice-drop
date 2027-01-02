@@ -2,6 +2,14 @@
 
 分支為測試版本。保留原本的 GitHub Pages 網站，請勿將這個分支當作靜態網站直接部署到正式站。新版需要同源 API。
 
+## 使用與驗收
+
+- 投稿首頁在 /。審稿入口請收藏 /#/admin。投稿頁不提供後台按鈕，管理 API 每次核驗身分。
+- 「公告」工作表的 A2 為標題，B2 為內文，C2 為顯示日期，D2 填「是」或勾選核取方塊即啟用。空白內文不顯示。日期只是標示，不排程。練習版不讀試算表。
+- 短稿號從 VD-000001 起算。不要刪除或重設 VD_SEQUENCE。跳號可能是寫入失敗，請以已收到的回執為準。長 ID 用於資料關聯，不提供公開查稿功能。
+- 系統依 Google 信箱和學校網域判斷身分。小編可在待審時修正顯示身分，會重選底板，保留驗證結果與 H 欄原值。對調兩版會連同格式和附件一起交換。待發布可一鍵標記已發布，網址選填。取消標記只更正內部狀態。
+- 追加小編字體時請先確認允許網頁嵌入及成品使用，將字檔及授權加入 public/fonts，在 src/style.css 增加 @font-face，並在 src/model.ts 的 fonts 末端追加名稱與 family。舊項目順序不可調動。投稿固定第一項粉圓。
+
 ## 開發與驗證
 
 使用 Node.js 24，執行 npm ci、npm test、npm run build。接著執行 npm run demo，開啟 http://127.0.0.1:43787/ 。此模式僅監聽本機，透過記憶體內的 Google 服務替身執行 server/Bridge.gs，重啟即清空。前端開發可另外執行 npm run dev。
@@ -18,7 +26,7 @@
 
 2. 原資料格式 A 到 I 不變，J 保留，K 到 M 是 v4 專用欄。僅列出有 v4 識別碼的資料。新表如需公告，另建「公告」工作表，A2 至 D2 分別為標題、內文、顯示日期與「是」。管理者不要直接編輯紀錄欄。
 3. 在測試表綁定獨立 Apps Script，使用 server/Bridge.gs。指令碼屬性設定 SPREADSHEET_ID、SHEET_ID（工作表 gid）、PRIVATE_FOLDER_ID 與高熵的 GAS_SECRET（至少 32 字元）。只使用獨立測試部署。Web App 以擁有者執行，由後端轉送請求，連線使用 HTTPS 和共同密鑰。未授權請求不能讀取資料。勿把密鑰放在程式、瀏覽器或 Git。
-4. 部署同站 API 時以私密環境設定 GAS_URL、GAS_SECRET、GOOGLE_CLIENT_ID 與 ADMIN_SUB（指定 Google 管理帳號的 sub）。SCHOOL_HD 預設 std.tcfsh.tc.edu.tw，實測學校帳號後再確認。Google Web OAuth client 僅新增測試站的精確來源。不可將模擬登入部署為真實服務。
+4. 部署同站 API 時以私密環境設定 GAS_URL、GAS_SECRET、GOOGLE_CLIENT_ID 與 ADMIN_SUB（指定 Google 管理帳號的 sub）。尚未指定 ADMIN_SUB 時，測試可用 ADMIN_GMAIL 限定一個經 Google 簽署驗證的 Gmail 地址。SCHOOL_HD 預設 std.tcfsh.tc.edu.tw，實測學校帳號後再確認。Google Web OAuth client 僅新增測試站的精確來源。不可將模擬登入部署為真實服務。
 5. Worker 進入點為 server/worker.ts，設定見 wrangler.jsonc。正式打包用 npm run build。也可在本機設定相同環境變數後以 npm start 驗證。前端只取得 Google client ID，後端核對 Google 簽發的身分及每次管理操作。切換正式服務前需額外核對權限、配額與主機限制。
 6. 先用假資料分別測試純文字、連結、圖片、影片、雙版、錯誤附件、逾時重送、同時修改、不同 Google 身分與一般帳戶嘗試進入後台。確認拿到回執的稿件都能在管理端開啟。正式 v3 附件權限與歷史稿件要另外盤點。
 

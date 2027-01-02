@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {ArrowRight,ChevronLeft,ChevronRight,Check,FileText,ShieldCheck,Send,CheckCircle2,LogOut,X,PenLine,RotateCcw,Megaphone} from 'lucide-react'
-import {categoryOf,defaultDraft,issue,plates,policyVersion,Problem} from './src/model.ts'
+import {ArrowRight,ChevronLeft,ChevronRight,Check,FileText,ShieldCheck,Send,CheckCircle2,LogOut,X,RotateCcw,Megaphone} from 'lucide-react'
+import {categoryOf,defaultDraft,issue,plates,policyVersion,Problem,shortCode} from './src/model.ts'
 import type {Draft,News} from './src/model.ts'
 import {request,errorText,newId} from './src/client.ts'
 import type {Config,Login} from './src/client.ts'
@@ -14,7 +14,13 @@ import './src/style.css'
 type Step='rules'|'login'|'category'|'edit'|'confirm'|'done'|'admin'
 function Rules({go,news}:{go:()=>void;news:News|null}){
   const [accept,setAccept]=useState(false),[modal,setModal]=useState(0)
-  const dialog=useRef<HTMLDialogElement>(null)
+  const dialog=useRef<HTMLDialogElement>(null),notice=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{
+    if(!news?.content?.trim())return
+    const show=()=>notice.current?.showModal()
+    if(dialog.current?.open)dialog.current.addEventListener('close',show,{once:true})
+    else show()
+  },[news])
   const ruleParts=policy.split('📌投稿細則(如下所示)')
   const texts=[ruleParts[0]+'\n\n【特別聲明】'+policy.split('【特別聲明】').at(-1),ruleParts[1]||policy,
     '如需撤文，請私訊 @tcfsh_cboy，提供投稿編號或貼文連結及原因。請勿公開留下信箱或其他個人資訊。小編會另行確認。']
@@ -29,7 +35,14 @@ function Rules({go,news}:{go:()=>void;news:News|null}){
       </div>
     </section>
     <section className="panel rules">
-      {news?.content&&<div className="note"><b><Megaphone size={15}/> {news.title}</b><small>{news.date}</small><div className="prose">{news.content}</div></div>}
+      {news?.content?.trim()&&<>
+        <button className="note" onClick={()=>notice.current?.showModal()}><Megaphone size={17}/>{news.title||'最新公告'}</button>
+        <dialog ref={notice} aria-label="投稿公告">
+          <div className="row"><b>{news.title||'最新公告'}</b><button aria-label="關閉公告" onClick={()=>notice.current?.close()}><X/></button></div>
+          <small>{news.date}</small><article className="prose">{news.content}</article>
+          <button className="primary" onClick={()=>notice.current?.close()}>我知道了</button>
+        </dialog>
+      </>}
       <div className="row"><h2>投稿前，先讀版規</h2><ShieldCheck className="lime"/></div>
       <ul><li>不可指名道姓、人身攻擊。</li><li>禁止散布色情、暴力內容。</li><li>言論自由，請為自己的發言負責。</li><li>小編保有最終修改、刪除投稿的權利。</li></ul>
       <div className="policies">{['身份識別政策','投稿審稿細則','撤文申請方式'].map((v,i)=><button key={v} onClick={()=>{setModal(i);dialog.current?.showModal()}}><FileText/>{v}<ChevronRight/></button>)}</div>
@@ -42,7 +55,7 @@ function Rules({go,news}:{go:()=>void;news:News|null}){
 }
 export default function App(){
   const [config,setConfig]=useState<Config>(),[news,setNews]=useState<News|null>(null)
-  const [step,setStep]=useState<Step>('rules'),[draft,setDraft]=useState<Draft>(defaultDraft)
+  const [step,setStep]=useState<Step>(()=>location.hash==='#/admin'?'admin':'rules'),[draft,setDraft]=useState<Draft>(defaultDraft)
   const [session,setSession]=useState<Login>(),[admin,setAdmin]=useState<Login>()
   const [receipt,setReceipt]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
   const [uncertain,setUncertain]=useState(false),[expired,setExpired]=useState(false)
@@ -50,8 +63,26 @@ export default function App(){
   const inFlight=useRef(false)
   useEffect(()=>{
     request<Config>('config').then(setConfig).catch(()=>setError('服務尚未連線，請稍後再試。'))
-    request<News>('news').then(setNews).catch(()=>{})
   },[])
+  useEffect(()=>{
+    const navigate=()=>{
+      const adminPage=location.hash==='#/admin'
+      if(inFlight.current||(['edit','confirm'].includes(step)&&!confirm('要放棄尚未送出的稿件嗎？'))){
+        history.replaceState(null,'',location.pathname)
+        return
+      }
+      reset(adminPage?'admin':'rules')
+    }
+    window.addEventListener('hashchange',navigate)
+    return ()=>window.removeEventListener('hashchange',navigate)
+  },[step])
+  useEffect(()=>{
+    if(step!=='rules')return
+    let valid=true
+    setNews(null)
+    request<News>('news').then(n=>{if(valid)setNews(n)}).catch(()=>{})
+    return ()=>{valid=false}
+  },[step])
   useEffect(()=>{window.scrollTo(0,0)},[step])
   useEffect(()=>{
     if(!['edit','confirm'].includes(step))return
@@ -68,10 +99,10 @@ export default function App(){
     if(!session||inFlight.current)return
     setError('');setBusy(true);inFlight.current=true
     try{
-      const r=await request<{stored:boolean;id:string}>('submit',session.token,{
+      const r=await request<{stored:boolean;id:string;code?:string}>('submit',session.token,{
         requestId:requestId.current,agreed:true,policy:policyVersion,website:trap.current?.value||'',draft})
       if(!r.stored||!/^VD-[a-f0-9]{32}$/.test(r.id))throw new Problem('沒有收到完整收件編號。',503)
-      setReceipt(r.id);setDraft(defaultDraft());setUncertain(false);go('done')
+      setReceipt(shortCode(r));setDraft(defaultDraft());setUncertain(false);go('done')
     }catch(e){
       if(e instanceof Problem&&e.status===401)setExpired(true)
       if(!(e instanceof Problem)||e.status>=500)setUncertain(true)
@@ -85,8 +116,7 @@ export default function App(){
     <header><div className="bar">
       <div className="brand"><svg viewBox="0 0 46 46" width="42" aria-hidden="true"><path d="M7 39L38 7" stroke="#fff4c6" strokeWidth="3" strokeLinecap="round"/><circle cx="15" cy="31" r="9" fill="#c5ff64"/><circle cx="24" cy="22" r="9" fill="white"/><circle cx="33" cy="13" r="9" fill="#ff90bd"/><g fill="#131318"><circle cx="30" cy="12" r="1.4"/><circle cx="36" cy="12" r="1.4"/></g></svg>Voice Drop</div>
       {config?.demo&&<span className="demo">{import.meta.env.MODE==='practice'?'單頁測試':'本機測試'}</span>}
-      {['rules','done'].includes(step)&&<button className="quiet" onClick={()=>reset('admin')}><PenLine size={16}/>小編入口</button>}
-      {step==='admin'&&<button className="quiet" onClick={()=>reset('rules')}><LogOut size={16}/>回投稿頁</button>}
+      {step==='admin'&&<button className="quiet" onClick={()=>{location.hash=''}}><LogOut size={16}/>回投稿頁</button>}
       {session&&!['done','admin'].includes(step)&&<button className="quiet" disabled={busy||uncertain} onClick={()=>{if(!draft.category||confirm('登出後會清空未送出稿件。'))reset('rules')}}><LogOut size={16}/>登出</button>}
     </div></header>
     <main>
@@ -103,7 +133,7 @@ export default function App(){
       step==='done'?<section className="narrow panel success">
         <CheckCircle2 size={55} className="lime"/><h2>{config.demo?'測試稿已收件':'投稿已收件！'}</h2>
         <p>請保留投稿編號，方便日後查詢或申請撤文。</p><code>{receipt}</code>
-        <small>{config.demo?(import.meta.env.MODE==='practice'?'這篇只存在此分頁，重新整理會清空。可點小編入口繼續測試。':'僅存於本機測試服務，重啟即清空。'):'稿件已交給小編審核。'}</small>
+        <small>{config.demo?(import.meta.env.MODE==='practice'?'這篇只存在此分頁，重新整理會清空。':'僅存於本機測試服務，重啟即清空。'):'稿件已交給小編審核。'}</small>
         <button className="primary" onClick={()=>reset('rules')}>再投一篇<RotateCcw size={17}/></button>
       </section>:
       session&&<>
