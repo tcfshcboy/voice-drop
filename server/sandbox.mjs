@@ -6,7 +6,7 @@ import {Problem} from '../src/model.ts'
 const code=readFileSync(new URL('Bridge.gs',import.meta.url),'utf8')
 export function sandbox(){
   const rows=['時間戳記|同意規則|投稿分類|投稿內容|有無圖片|圖片連結|投稿信箱|投稿身份|外部媒體連結|第 1 欄|VD_ID|VD_RECORD|VD_REQUEST'.split('|')]
-  const files=new Map(),expires=new Map(),failures={}
+  const files=new Map(),expires=new Map(),failures={},properties=new Map(),announcement=[]
   const sheet={
     getSheetId:()=>0,getLastRow:()=>rows.length,
     getRange(start,col,h=1,w=1){
@@ -32,8 +32,8 @@ export function sandbox(){
   }}
   const ctx=vm.createContext({
     LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
-    PropertiesService:{getScriptProperties:()=>({getProperties:()=>({GAS_SECRET:'x'.repeat(32),SHEET_ID:'0',PRIVATE_FOLDER_ID:'test'})})},
-    SpreadsheetApp:{openById:()=>({getSheets:()=>[sheet],getSheetByName:()=>null}),flush(){if(failures.flush)throw Error()}},
+    PropertiesService:{getScriptProperties:()=>({getProperty:k=>properties.get(k),setProperty:(k,v)=>properties.set(k,v),getProperties:()=>({GAS_SECRET:'x'.repeat(32),SHEET_ID:'0',PRIVATE_FOLDER_ID:'test'})})},
+    SpreadsheetApp:{openById:()=>({getSheets:()=>[sheet],getSheetByName:name=>name==='公告'&&announcement.length?{getRange:()=>({getDisplayValues:()=>[announcement]})}:null}),flush(){if(failures.flush)throw Error()}},
     CacheService:{getScriptCache:()=>({get:k=>expires.get(k)>Date.now(),put:(k,v,s)=>expires.set(k,Date.now()+s*1000)})},
     DriveApp:{Access:{PRIVATE:'PRIVATE'},getFolderById:()=>folder,getFileById:id=>files.get(id)},
     ContentService:{MimeType:{JSON:1},createTextOutput:text=>({setMimeType:()=>JSON.parse(text)})},
@@ -52,5 +52,5 @@ export function sandbox(){
       return r.data
     }
   }
-  return {config,rows,files,expires,failures}
+  return {config,rows,files,expires,failures,announcement}
 }

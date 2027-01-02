@@ -14,7 +14,7 @@ function doPost(e) {
     if(body.command==='news'){
       const news=book.getSheetByName('公告')
       const row=news && news.getRange(2,1,1,4).getDisplayValues()[0]
-      return respond({ok:true,data:row && row[3]==='是' && row[1]?{title:row[0],content:row[1],date:row[2]}:{}})
+      return respond({ok:true,data:row && ['是','TRUE'].includes(row[3].trim()) && row[1].trim()?{title:row[0],content:row[1],date:row[2]}:{}})
     }
     const sheet = book.getSheets().find(s=>String(s.getSheetId())===cfg.SHEET_ID)
     // A:I is the original hand-off format. J is reserved. K:M are app-owned.
@@ -57,7 +57,10 @@ function operate(sheet,folderId,command,args){
     const request=args.subject+':'+args.requestId
     // Resolve a lost response first, even within the 60-second limit.
     const prior=lookup(13,request)
-    if(prior)return {stored:true,id:read(prior).id}
+    if(prior){
+      const saved=read(prior)
+      return {stored:true,id:saved.id,code:saved.code}
+    }
     const cache=CacheService.getScriptCache(), key='rate:'+args.subject
     if(cache.get(key))problem(429,'每分鐘限一篇，請稍後再送。')
     const folder=personal(DriveApp.getFolderById(folderId))
@@ -77,7 +80,13 @@ function operate(sheet,folderId,command,args){
         page.media={type:a.type,key:file.getId()}
       })
       const now=new Date()
-      const entry={id:id,time:now.toISOString(),student:args.student,rev:1,status:'pending',
+      // Issue only inside the submit lock. A failed write may leave a gap, never reuse it.
+      const props=PropertiesService.getScriptProperties()
+      const seq=Math.max(last,Number(props.getProperty('VD_SEQUENCE')||0)+1)
+      if(!Number.isSafeInteger(seq))throw Error()
+      props.setProperty('VD_SEQUENCE',String(seq))
+      const code='VD-'+String(seq).padStart(6,'0')
+      const entry={id:id,code:code,time:now.toISOString(),student:args.student,detectedStudent:args.student,rev:1,status:'pending',
         draft:draft,original:draft,policy:args.policy}
       const titles={'靠北':'靠北 📣','告白':'告白 😍','詩文':'詩文 ✏️','遺失物':'遺失物 🔍','限動':'限動/轉發 📱',
         '問答':'問答/民調 📊','生日':'生日快樂 🎁','假訊息':'假訊息回報 🚫'}
@@ -91,7 +100,7 @@ function operate(sheet,folderId,command,args){
       const saved=target.getValues()[0]
       if(saved[10]!==id||saved[11]!==values[11]||saved[12]!==request||saved[5]!==values[5]||saved[8]!==values[8])throw Error()
       cache.put(key,'1',60)
-      return {stored:true,id:id}
+      return {stored:true,id:id,code:code}
     }catch(err){
       // Never trash files after an ambiguous sheet write. Reconcile by receipt.
       if(!attempted)files.forEach(f=>f.setTrashed(true))
@@ -111,11 +120,15 @@ function operate(sheet,folderId,command,args){
   if(command==='get')return entry
   if(command==='review'){
     if(entry.rev!==args.rev)problem(409,'稿件已更新，請重新整理。')
+    if(entry.detectedStudent===undefined)entry.detectedStudent=entry.student
+    entry.student=args.student
     entry.rev++
     entry.draft=args.draft
     entry.status=args.status
     entry.postUrl=args.postUrl
     entry.updated=new Date().toISOString()
+    if(entry.status==='published')entry.publishedAt=entry.updated
+    else delete entry.publishedAt
     sheet.getRange(row,12).setValue(JSON.stringify(entry))
     SpreadsheetApp.flush()
     const saved=read(row)

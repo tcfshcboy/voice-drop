@@ -4,7 +4,7 @@ import type {Draft,Page,Entry,Action,User,Asset} from '../src/model.ts'
 
 export type Principal=User & {subject:string}
 export type Store=(command:string,args:Record<string,unknown>)=>Promise<any>
-type Config={clientId:string; adminSub:string; schoolDomain:string; demo:boolean; store:Store; identify?:(token:string)=>Promise<Principal>}
+type Config={clientId:string; adminSub:string; adminGmail?:string; schoolDomain:string; demo:boolean; store:Store; identify?:(token:string)=>Promise<Principal>}
 
 const keys=createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'))
 export async function google(token:string,config:Config):Promise<Principal>{
@@ -13,7 +13,8 @@ export async function google(token:string,config:Config):Promise<Principal>{
   if(payload.email_verified!==true||typeof payload.email!=='string'||!payload.sub)throw new Error('Unverified')
   const email=payload.email.toLowerCase()
   const student=email.endsWith('@std.tcfsh.tc.edu.tw') && payload.hd===config.schoolDomain
-  return {email,student,subject:payload.sub,admin:payload.sub===config.adminSub}
+  const admin=config.adminSub?payload.sub===config.adminSub:!!config.adminGmail&&email===config.adminGmail&&email.endsWith('@gmail.com')
+  return {email,student,subject:payload.sub,admin}
 }
 function demand(ok:unknown,msg:string,status=400):asserts ok{
   if(!ok)throw new Problem(msg,status)
@@ -36,11 +37,16 @@ function validFile(a:Asset){
 export function cleanDraft(input:Draft,student:boolean,old?:Draft):Draft{
   demand(input&&Array.isArray(input.pages)&&input.pages.length<=2,'投稿格式錯誤。')
   const {category,sub,plate,videoUrl}=input
+  const sources=new Set<number>()
   const pages=input.pages.map((p,i):Page=>{
     demand(p&&typeof p.text==='string','缺少版面。')
     const page:Page={text:p.text,font:p.font,align:p.align,size:p.size}
     if(old) {
-      const stored=old.pages[i]?.media
+      const index=p.sourceIndex===undefined?i:p.sourceIndex
+      demand(Number.isInteger(index)&&index>=0&&index<old.pages.length&&!sources.has(index),'原稿版次不正確。')
+      sources.add(index)
+      page.sourceIndex=index
+      const stored=old.pages[index]?.media
       demand(!!stored===!!p.media,'不能在審稿時改動原附件。')
       if(stored)page.media=stored
     } else if(p.media) {
@@ -99,7 +105,7 @@ export async function api(req:Request,config:Config):Promise<Response>{
       const draft=cleanDraft(b.draft,student)
       const answer=await config.store('submit',{draft,subject,student,email,content:textOf(draft),policy:b.policy,requestId:b.requestId})
       demand(answer?.stored===true&&receiptPattern.test(answer.id),'尚未確認收件，請以原編號重試。',503)
-      return json({id:answer.id,stored:true})
+      return json({id:answer.id,code:answer.code,stored:true})
     }
     demand(admin,'此帳戶沒有小編權限。',403)
     const b=await readJson(req)
@@ -118,19 +124,22 @@ export async function api(req:Request,config:Config):Promise<Response>{
     demand(old.rev===b.rev,'其他裝置已修改，請重新整理。',409)
     const action:Action=b.action
     const status=transition(old.status,action,!!categoryOf(old.draft).special)
-    const draft=['save','approve','resolve'].includes(action)?cleanDraft(b.draft,old.student,old.draft):old.draft
-    if(action==='publish')demand(typeof b.postUrl==='string'&&safeUrl(b.postUrl),'請貼上已發布的網址。')
-    return json(await config.store('review',{id:b.id,rev:b.rev,status,draft,postUrl:action==='publish'?b.postUrl:''}))
+    const editing=['save','approve','resolve'].includes(action)
+    const label=editing&&b.student!==undefined?b.student:old.student
+    demand(typeof label==='boolean','投稿身分不正確。')
+    const draft=editing?cleanDraft(b.draft,label,old.original):old.draft
+    if(action==='publish'&&b.postUrl!==undefined&&b.postUrl!=='')demand(typeof b.postUrl==='string'&&safeUrl(b.postUrl),'貼文網址不正確。')
+    return json(await config.store('review',{id:b.id,rev:b.rev,status,draft,student:label,postUrl:action==='publish'?b.postUrl||'':''}))
   } catch(err){
     if(err instanceof Problem)return json({error:err.message},err.status)
     return json({error:'未取得後端確認。請保留原稿，稍後再試。'},503)
   }
 }
-export type Env={GAS_URL:string; GAS_SECRET:string; GOOGLE_CLIENT_ID:string; ADMIN_SUB:string; SCHOOL_HD?:string}
+export type Env={GAS_URL:string; GAS_SECRET:string; GOOGLE_CLIENT_ID:string; ADMIN_SUB?:string; ADMIN_GMAIL?:string; SCHOOL_HD?:string}
 export function production(env:Env):Config {
-  if(!env.GOOGLE_CLIENT_ID||!env.ADMIN_SUB||env.GAS_SECRET?.length<32||!env.GAS_SECRET||
+  if(!env.GOOGLE_CLIENT_ID||(!env.ADMIN_SUB&&!/^[a-z0-9.]+@gmail\.com$/.test(env.ADMIN_GMAIL||''))||env.GAS_SECRET?.length<32||!env.GAS_SECRET||
       !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(env.GAS_URL))throw new Error('Missing production configuration')
-  return {clientId:env.GOOGLE_CLIENT_ID,adminSub:env.ADMIN_SUB,schoolDomain:env.SCHOOL_HD||'std.tcfsh.tc.edu.tw',demo:false,
+  return {clientId:env.GOOGLE_CLIENT_ID,adminSub:env.ADMIN_SUB||'',adminGmail:env.ADMIN_GMAIL,schoolDomain:env.SCHOOL_HD||'std.tcfsh.tc.edu.tw',demo:false,
     store:async(command,args)=>{
       const r=await fetch(env.GAS_URL,{method:'POST',redirect:'follow',signal:AbortSignal.timeout(45000),
         body:JSON.stringify({command,args,secret:env.GAS_SECRET})})
