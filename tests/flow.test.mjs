@@ -1,8 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {sandbox} from '../server/sandbox.mjs'
-import {api,production} from '../server/api.ts'
-import {blankPage,defaultDraft,policyVersion,maxBytes,plateFor,categories,issue} from '../src/model.ts'
+import {api,production,schoolIdentity} from '../server/api.ts'
+import {blankPage,defaultDraft,policyVersion,maxBytes,plateFor,categories,issue,fonts,prompts} from '../src/model.ts'
 const file={type:'image/png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='}
 const requestId=()=>crypto.randomUUID().replaceAll('-','')
 function submission(d={}){
@@ -59,12 +59,13 @@ test('private folder, upload or sheet failure cannot acknowledge; lost ack can r
     assert.equal(again.id,rows[1][10]);assert.equal(rows.length,2)
   }
 })
-test('10 MiB boundary, both pages count, disallow unsupported or mislabeled content',async()=>{
+test('16 MiB boundary, both pages count, disallow unsupported or mislabeled content',async()=>{
   const {call}=fixture()
   const bytes=Buffer.alloc(maxBytes);Buffer.from(file.data,'base64').copy(bytes)
   const page={...blankPage(),media:{type:file.type,data:bytes.toString('base64')}}
   assert.equal(issue(submission({pages:[page]}).draft,true),'')
-  assert.match(issue(submission({pages:[page,media()]}).draft,true),/10 MiB/)
+  assert.match(issue(submission({pages:[page,media()]}).draft,true),/16 MiB/)
+  await call('submit',submission({pages:[page,media()]}),'student',400)
   await call('submit',submission({pages:[{...media(),media:{...file,type:'video/mp4'}}]}),'student',400)
   await call('submit',submission({pages:[page]}))
 })
@@ -157,4 +158,36 @@ test('announcement missing, disabled, empty or enabled',async()=>{
   assert.deepEqual(await news(),{title:'測試',content:'內容',date:'今天'})
   announcement[1]='  '
   assert.deepEqual(await news(),{})
+})
+test('QA keeps public news separate from all authenticated operations',async()=>{
+  const {config,call,rows}=fixture()
+  config.qaOnly=true
+  for(const who of ['student','visitor']){
+    await call('me',{},who,403)
+    await call('submit',submission(),who,403)
+    await call('list',{},who,403)
+  }
+  assert.equal(rows.length,1)
+  await call('me',{},'editor')
+  await call('submit',submission(),'editor')
+  await call('list',{},'editor')
+})
+test('school domain and original category prompts',()=>{
+  const domain='std.tcfsh.tc.edu.tw',email='11011111@'+domain
+  assert.equal(schoolIdentity(email,domain),true)
+  assert.equal(plateFor({category:'告白',plate:0},schoolIdentity(email,domain)),3)
+  assert.equal(schoolIdentity(email,undefined),false)
+  assert.equal(schoolIdentity(email+'.example',domain),false)
+  assert.equal(schoolIdentity(email,'gmail.com'),false)
+  assert.equal(schoolIdentity('name@gmail.com',domain),false)
+  assert.deepEqual(Object.keys(prompts),categories.map(c=>c.id))
+  assert.equal(new Set(Object.values(prompts)).size,8)
+})
+test('all five editor fonts, only Huninn for authors',()=>{
+  assert.deepEqual(fonts.map(f=>f.name),['粉圓','芫荽','系統黑體','生活','隨峰'])
+  for(let font=0;font<fonts.length; font++){
+    const {draft}=submission({pages:[{...blankPage(),text:'傳統小吃',font}]})
+    assert.equal(issue(draft,true,true),'')
+    assert.equal(!!issue(draft,true),font!==0)
+  }
 })
