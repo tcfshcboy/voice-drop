@@ -1,25 +1,31 @@
 {
   "name": "voice-drop",
   "private": true,
-  "version": "2.0.0",
+  "version": "4.0.0",
   "type": "module",
-  "homepage": "https://tcfshcboy.github.io/voice-drop/",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build --mode pages --base=/voice-drop/",
+    "build:check": "tsc --noEmit && vite build --mode pages-check --base=/voice-drop/check/ --outDir dist/check",
+    "test": "node --test tests/*.test.mjs",
+    "demo": "node server/local.mjs --demo",
+    "start": "node server/local.mjs"
   },
   "dependencies": {
-    "framer-motion": "^11.0.0",
-    "lucide-react": "^0.344.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "lucide-react": "^0.577.0",
+    "jose": "^6.1.0"
   },
   "devDependencies": {
-    "@types/react": "^18.2.64",
-    "@types/react-dom": "^18.2.21",
-    "@vitejs/plugin-react": "^4.2.1",
-    "typescript": "^5.3.0",
-    "vite": "^5.1.6"
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "vite": "^7.3.0",
+    "typescript": "^5.9.0"
   }
 }
