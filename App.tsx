@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {ArrowRight,ChevronLeft,ChevronRight,Check,ShieldCheck,Send,CheckCircle2,LogOut,RotateCcw} from 'lucide-react'
+import {ArrowRight,ChevronLeft,ChevronRight,Check,ShieldCheck,Send,CheckCircle2,LogOut,RotateCcw,GraduationCap,UserRound,LockKeyhole,Instagram,ArrowUpRight} from 'lucide-react'
 import {categoryOf,defaultDraft,issue,plates,policyVersion,Problem,shortCode} from './src/model.ts'
 import type {Draft,News} from './src/model.ts'
 import {request,errorText,newId} from './src/client.ts'
@@ -107,8 +107,28 @@ export default function App(){
     <main>
       {!config?errorBox||<p>載入中…</p>:
       step==='rules'?<Rules news={news} go={()=>go('login')}/>:
-      step==='admin'?admin?<Review login={admin} logout={()=>setAdmin(undefined)}/>:<div className="narrow panel"><h2>小編登入</h2><SignIn config={config} admin onLogin={setAdmin}/></div>:
-      step==='login'?<div className="narrow panel">{back('rules')}<h2>確認投稿身分</h2><SignIn config={config} onLogin={s=>{setSession(s);go('category')}}/></div>:
+      step==='admin'?admin?<Review login={admin} logout={()=>setAdmin(undefined)}/>:<div className="narrow panel auth-card"><ShieldCheck className="lime" size={36}/><h2>小編登入</h2><SignIn config={config} admin onLogin={setAdmin}/></div>:
+      step==='login'?<section className="narrow panel auth-card" aria-labelledby="identity-title">
+        <div className="auth-top">
+          {back('rules')}
+          <span className="auth-seal" aria-hidden="true"><ShieldCheck size={30} strokeWidth={1.8}/></span>
+        </div>
+        <div><h2 id="identity-title">確認投稿身分</h2>
+          <p className="auth-intro">系統會依登入帳號自動套用底板。</p>
+        </div>
+        <div className="account-guide">
+          <div className="account-row leaf">
+            <span className="guide-mark"><GraduationCap aria-hidden="true"/></span>
+            <div><strong>一中生投稿</strong><p>請用學校 Gmail 帳號登入</p><b>@std.tcfsh.tc.edu.tw</b></div>
+          </div>
+          <div className="account-row sky">
+            <span className="guide-mark"><UserRound aria-hidden="true"/></span>
+            <div><strong>訪客投稿</strong><p>使用其他 Google 帳號登入</p></div>
+          </div>
+        </div>
+        <SignIn config={config} onLogin={s=>{setSession(s);go('category')}}/>
+        <small className="auth-privacy"><LockKeyhole size={14} aria-hidden="true"/>登入信箱不會顯示在圖卡上</small>
+      </section>:
       step==='category'?<section className="picker">
         <div className="eyebrow">🍡　{session?.user.student?'一中生':'訪客'} · {session?.user.email}</div>
         <h2>今天想分享什麼？</h2>
@@ -117,9 +137,13 @@ export default function App(){
       </section>:
       step==='done'?<section className="narrow panel success">
         <CheckCircle2 size={55} className="lime"/><h2>{checking?'格式驗證成功，未寫入正式表':config.demo?'測試稿已收件':'投稿已收件！'}</h2>
-        <p>請保留投稿編號，方便日後查詢或申請撤文。</p><code>{receipt}</code>
-        {checking?<button onClick={()=>{location.hash='#/admin'}}>檢查模擬審稿</button>:<small>{config.demo?(import.meta.env.MODE==='practice'?'這篇只存在此分頁，重新整理會清空。':'僅存於本機測試服務，重啟即清空。'):'稿件已交給小編審核。'}</small>}
+        {!checking&&!config.demo&&<p className="receipt-message">稿件等待審核中~<br/>若有遺失物等急件，可先私訊小編呦！</p>}
+        <div className="receipt"><code>{receipt}</code><small>請保留投稿編號，方便日後查詢或申請撤文。</small></div>
+        {checking?<button onClick={()=>{location.hash='#/admin'}}>檢查模擬審稿</button>:config.demo&&<small>{import.meta.env.MODE==='practice'?'這篇只存在此分頁，重新整理會清空。':'僅存於本機測試服務，重啟即清空。'}</small>}
         <button className="primary" onClick={()=>reset('rules')}>再投一篇<RotateCcw size={17}/></button>
+        <a className="back-to-board" href="https://www.instagram.com/tcfsh_cboy" target="_blank" rel="noopener noreferrer">
+          <Instagram size={19} aria-hidden="true"/>回到靠北版<ArrowUpRight size={17} aria-hidden="true"/>
+        </a>
       </section>:
       session&&<>
         <div className="row heading">{back(step==='edit'?'category':'edit')}<h2>{step==='edit'?'編輯投稿':'確認投稿'}</h2><span>{session.user.student?'一中生':'訪客'}</span></div>
