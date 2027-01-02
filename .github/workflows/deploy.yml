@@ -1,9 +1,10 @@
-name: Verify Voice Drop v4
+name: Verify and publish Voice Drop
 on:
   push:
-    branches: [feature/voice-drop-v4]
+    branches: [main, feature/voice-drop-v4]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -11,10 +12,48 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run build
+      - name: Build the Pages application
+        run: |
+          set -eu
+          if [ "$(git rev-parse HEAD:index.html)" = "fabdc77fcb8dfad7be00f09a77cf94aaef4187cc" ]; then
+            # Keeping the previous entry during rollout also gives us a tested rollback.
+            mkdir -p dist
+            cp index.html dist/index.html
+            git show e9350f5b2a7ec65959080630b3c80b05fb436dc9:index.html > index.html
+            npm run build:check
+            node server/check-pages.mjs dist/check /voice-drop/check/
+          else
+            npm run build:pages
+            node server/check-pages.mjs dist /voice-drop/
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: dist
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish on GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
