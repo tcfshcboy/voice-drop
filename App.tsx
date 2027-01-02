@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react'
-import {ArrowRight,ChevronLeft,ChevronRight,Check,FileText,ShieldCheck,Send,CheckCircle2,LogOut,X,RotateCcw,Megaphone} from 'lucide-react'
+import {ArrowRight,ChevronLeft,ChevronRight,Check,ShieldCheck,Send,CheckCircle2,LogOut,RotateCcw} from 'lucide-react'
 import {categoryOf,defaultDraft,issue,plates,policyVersion,Problem,shortCode} from './src/model.ts'
 import type {Draft,News} from './src/model.ts'
 import {request,errorText,newId} from './src/client.ts'
@@ -8,48 +8,31 @@ import {Categories,Editor} from './src/Editor.tsx'
 import {checkPages} from './src/preview.tsx'
 import SignIn from './src/Login.tsx'
 import Review from './src/Review.tsx'
-import policy from './src/policy.txt?raw'
+import {Guides} from './src/Guidance.tsx'
 import './src/style.css'
 
 type Step='rules'|'login'|'category'|'edit'|'confirm'|'done'|'admin'
 function Rules({go,news}:{go:()=>void;news:News|null}){
-  const [accept,setAccept]=useState(false),[modal,setModal]=useState(0)
-  const dialog=useRef<HTMLDialogElement>(null),notice=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{
-    if(!news?.content?.trim())return
-    const show=()=>notice.current?.showModal()
-    if(dialog.current?.open)dialog.current.addEventListener('close',show,{once:true})
-    else show()
-  },[news])
-  const ruleParts=policy.split('📌投稿細則(如下所示)')
-  const texts=[ruleParts[0]+'\n\n【特別聲明】'+policy.split('【特別聲明】').at(-1),ruleParts[1]||policy,
-    '如需撤文，請私訊 @tcfsh_cboy，提供投稿編號或貼文連結及原因。請勿公開留下信箱或其他個人資訊。小編會另行確認。']
+  const [accept,setAccept]=useState(false)
   return <div className="welcome">
     <section className="intro">
       <div className="eyebrow"><i/> T C F S H　／　VOICE DROP</div>
       <h1>靠北臺中一中<span>投稿系統</span></h1>
-      <p>把想說的話，交給糰子。<br/>選好分類，寫下心聲，預覽你的專屬圖卡。</p>
+      <p>不論靠北或告白，快速「稿定」!<br/>選好分類，寫下心聲，預覽你的專屬圖卡。</p>
       <div className="samples" aria-hidden="true">
         {[5,3,1].map((n,i)=><div key={n} className="sample"><img src={'/plates/'+n+'.png'} alt=""/>
           <div>{['寫給午後的風','你笑起來，\n很像夏天。','今天放學後，\n誰把夕陽調成了\n芒果冰的顏色？'][i]}</div></div>)}
       </div>
     </section>
     <section className="panel rules">
-      {news?.content?.trim()&&<>
-        <button className="note" onClick={()=>notice.current?.showModal()}><Megaphone size={17}/>{news.title||'最新公告'}</button>
-        <dialog ref={notice} aria-label="投稿公告">
-          <div className="row"><b>{news.title||'最新公告'}</b><button aria-label="關閉公告" onClick={()=>notice.current?.close()}><X/></button></div>
-          <small>{news.date}</small><article className="prose">{news.content}</article>
-          <button className="primary" onClick={()=>notice.current?.close()}>我知道了</button>
-        </dialog>
-      </>}
       <div className="row"><h2>投稿前，先讀版規</h2><ShieldCheck className="lime"/></div>
       <ul><li>不可指名道姓、人身攻擊。</li><li>禁止散布色情、暴力內容。</li><li>言論自由，請為自己的發言負責。</li><li>小編保有最終修改、刪除投稿的權利。</li></ul>
-      <div className="policies">{['身份識別政策','投稿審稿細則','撤文申請方式'].map((v,i)=><button key={v} onClick={()=>{setModal(i);dialog.current?.showModal()}}><FileText/>{v}<ChevronRight/></button>)}</div>
-      <dialog ref={dialog}><div className="row"><b>{['身份識別政策','投稿審稿細則','撤文申請方式'][modal]}</b><button aria-label="關閉" onClick={()=>dialog.current?.close()}><X/></button></div><article className="prose">{texts[modal]}</article></dialog>
+      <Guides news={news}/>
       <label className="accept"><input type="checkbox" checked={accept} onChange={e=>setAccept(e.target.checked)}/>我已閱讀並同意相關規則</label>
       <button className="primary" disabled={!accept} onClick={go}>開始投稿<ArrowRight/></button>
-      <small>登入後會記錄你的信箱以驗證身分，不會顯示在圖卡上。</small>
+      <small>送出時會記錄 Google 信箱，圖卡不會自動顯示信箱。<br/>
+        <a href="/privacy.html" target="_blank" rel="noopener noreferrer">隱私權政策</a> · <a href="/terms.html" target="_blank" rel="noopener noreferrer">使用條款</a>
+      </small>
     </section>
   </div>
 }
