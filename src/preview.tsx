@@ -44,7 +44,7 @@ export async function render(canvas:HTMLCanvasElement,p:Page,id:number){
     return '完整附圖'
   }
   if(id){
-    if(!backgrounds.has(id))backgrounds.set(id,image('/plates/'+id+'.png').catch(e=>{backgrounds.delete(id);throw e}))
+    if(!backgrounds.has(id))backgrounds.set(id,image(import.meta.env.BASE_URL+'plates/'+id+'.png').catch(e=>{backgrounds.delete(id);throw e}))
     ctx.drawImage((await backgrounds.get(id))!,0,0)
   }
   const font=fonts[p.font].family
