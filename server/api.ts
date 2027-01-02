@@ -1,18 +1,21 @@
 import {createRemoteJWKSet,jwtVerify} from 'jose'
-import {categoryOf,issue,transition,safeUrl,textOf,policyVersion,Problem} from '../src/model.ts'
+import {categoryOf,issue,transition,safeUrl,textOf,policyVersion,Problem,sizeError,wireLimit} from '../src/model.ts'
 import type {Draft,Page,Entry,Action,User,Asset} from '../src/model.ts'
 
 export type Principal=User & {subject:string}
 export type Store=(command:string,args:Record<string,unknown>)=>Promise<any>
-type Config={clientId:string; adminSub:string; adminGmail?:string; schoolDomain:string; demo:boolean; store:Store; identify?:(token:string)=>Promise<Principal>}
+type Config={clientId:string; adminSub:string; adminGmail?:string; schoolDomain:string; demo:boolean; qaOnly?:boolean; store:Store; identify?:(token:string)=>Promise<Principal>}
 
 const keys=createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'))
+export function schoolIdentity(email:string,hd:unknown,domain='std.tcfsh.tc.edu.tw'){
+  return /^[^@\s]+@std\.tcfsh\.tc\.edu\.tw$/i.test(email)&&hd===domain
+}
 export async function google(token:string,config:Config):Promise<Principal>{
   const {payload}=await jwtVerify(token,keys,{audience:config.clientId,algorithms:['RS256'],
     issuer:['accounts.google.com','https://accounts.google.com'],requiredClaims:['sub','email','exp','iat']})
   if(payload.email_verified!==true||typeof payload.email!=='string'||!payload.sub)throw new Error('Unverified')
   const email=payload.email.toLowerCase()
-  const student=email.endsWith('@std.tcfsh.tc.edu.tw') && payload.hd===config.schoolDomain
+  const student=schoolIdentity(email,payload.hd,config.schoolDomain)
   const admin=config.adminSub?payload.sub===config.adminSub:!!config.adminGmail&&email===config.adminGmail&&email.endsWith('@gmail.com')
   return {email,student,subject:payload.sub,admin}
 }
@@ -63,9 +66,9 @@ export function cleanDraft(input:Draft,student:boolean,old?:Draft):Draft{
   return draft
 }
 async function readJson(req:Request) {
-  const limit=14_100_000
+  const limit=wireLimit
   demand(req.headers.get('content-type')?.split(';')[0]==='application/json','格式不符。',415)
-  demand(Number(req.headers.get('content-length')||0)<=limit,'附件合計不得超過 10 MiB。',413)
+  demand(Number(req.headers.get('content-length')||0)<=limit,sizeError,413)
   const reader=req.body?.getReader()
   demand(reader,'沒有收到資料。')
   let n=0,str=''
@@ -74,7 +77,7 @@ async function readJson(req:Request) {
     const chunk=await reader.read()
     if(chunk.done)break
     n+=chunk.value.length
-    if(n>limit){await reader.cancel();throw new Problem('附件合計不得超過 10 MiB。',413)}
+    if(n>limit){await reader.cancel();throw new Problem(sizeError,413)}
     str+=decoder.decode(chunk.value,{stream:true})
   }
   try{return JSON.parse(str+decoder.decode())}catch{throw new Problem('投稿資料格式不正確。')}
@@ -97,6 +100,7 @@ export async function api(req:Request,config:Config):Promise<Response>{
     try{user=await (config.identify?.(token)??google(token,config))}
     catch{throw new Problem('登入已過期，請用同一帳戶重新登入。',401)}
     const {email,student,admin,subject}=user
+    if(config.qaOnly)demand(admin,'此測試站只開放指定的粉專 Google 帳號。',403)
     if(route==='/api/me')return json({email,student,admin})
     if(route==='/api/submit'){
       const b=await readJson(req)
@@ -135,13 +139,13 @@ export async function api(req:Request,config:Config):Promise<Response>{
     return json({error:'未取得後端確認。請保留原稿，稍後再試。'},503)
   }
 }
-export type Env={GAS_URL:string; GAS_SECRET:string; GOOGLE_CLIENT_ID:string; ADMIN_SUB?:string; ADMIN_GMAIL?:string; SCHOOL_HD?:string}
+export type Env={GAS_URL:string; GAS_SECRET:string; GOOGLE_CLIENT_ID:string; ADMIN_SUB?:string; ADMIN_GMAIL?:string; SCHOOL_HD?:string; QA_ONLY?:string}
 export function production(env:Env):Config {
   if(!env.GOOGLE_CLIENT_ID||(!env.ADMIN_SUB&&!/^[a-z0-9.]+@gmail\.com$/.test(env.ADMIN_GMAIL||''))||env.GAS_SECRET?.length<32||!env.GAS_SECRET||
       !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(env.GAS_URL))throw new Error('Missing production configuration')
-  return {clientId:env.GOOGLE_CLIENT_ID,adminSub:env.ADMIN_SUB||'',adminGmail:env.ADMIN_GMAIL,schoolDomain:env.SCHOOL_HD||'std.tcfsh.tc.edu.tw',demo:false,
+  return {qaOnly:env.QA_ONLY==='1',clientId:env.GOOGLE_CLIENT_ID,adminSub:env.ADMIN_SUB||'',adminGmail:env.ADMIN_GMAIL,schoolDomain:env.SCHOOL_HD||'std.tcfsh.tc.edu.tw',demo:false,
     store:async(command,args)=>{
-      const r=await fetch(env.GAS_URL,{method:'POST',redirect:'follow',signal:AbortSignal.timeout(45000),
+      const r=await fetch(env.GAS_URL,{method:'POST',redirect:'follow',signal:AbortSignal.timeout(100000),
         body:JSON.stringify({command,args,secret:env.GAS_SECRET})})
       if(!r.ok)throw new Error('Bridge unavailable')
       const body:any=await r.json()

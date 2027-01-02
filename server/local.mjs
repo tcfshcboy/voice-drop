@@ -19,7 +19,7 @@ const server=createServer(async(req,res)=>{
       return
     }
     const name=url.pathname==='/'?'index.html':url.pathname.slice(1)
-    if(!/^(index\.html|(assets|plates|fonts)\/[\w.-]+\.(png|ttf|txt|js|css))$/.test(name))throw Error()
+    if(!/^((index|privacy|terms)\.html|(assets|plates|fonts)\/[\w.-]+\.(png|ttf|txt|js|css))$/.test(name))throw Error()
     const content=await readFile(new URL('../dist/'+name,import.meta.url))
     res.writeHead(200,{'Content-Type':types[name.split('.').pop()],'Cache-Control':'no-store'})
     res.end(content)
