@@ -9,7 +9,7 @@ export async function practice(route:string,token?:string,b:any={}):Promise<any>
   if(route==='news')return {}
   const admin=token==='editor',student=token==='student'
   if(!token||!['visitor','student','editor'].includes(token))throw new Problem('請先登入。',401)
-  if(route==='me')return {admin,student,email:token+'@example.invalid'}
+  if(route==='me')return {admin,student,email:student?'11011111@std.tcfsh.tc.edu.tw':token+'@example.invalid'}
   if(route==='submit'){
     const prior=receipts.get(token+b.requestId)
     if(prior)return {...prior,stored:true}

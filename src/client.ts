@@ -1,4 +1,4 @@
-import {Problem,maxBytes,accepted} from './model.ts'
+import {Problem,maxBytes,accepted,sizeError} from './model.ts'
 import type {Asset,User} from './model.ts'
 export type Login={token:string; user:User}
 export type Config={demo:boolean;clientId:string}
@@ -6,8 +6,9 @@ export async function request<T>(route:string,token?:string,data:unknown={}):Pro
   if(import.meta.env.MODE==='practice')return (await import('./practice.ts')).practice(route,token,data)
   let res:Response, body:any
   try {
-    res=await fetch('/api/'+route,{
-      signal:AbortSignal.timeout(55000),cache:'no-store',
+    const base=import.meta.env.MODE==='live'?'/api/live/':'/api/'
+    res=await fetch(base+route,{
+      signal:AbortSignal.timeout(130000),cache:'no-store',
       ...(token?{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data)}:{})
     })
     body=await res.json()
@@ -16,7 +17,8 @@ export async function request<T>(route:string,token?:string,data:unknown={}):Pro
   return body as T
 }
 export function readFile(file:File):Promise<Asset>{
-  if(file.size>maxBytes||!file.size)throw new Error('請選擇 10 MiB 以內的非空檔案，或改貼外部連結。')
+  if(!file.size)throw new Error('檔案是空的，請重新選擇。')
+  if(file.size>maxBytes)throw new Error(sizeError)
   if(!accepted.includes(file.type))throw new Error('請使用 JPG、PNG、GIF、WebP、MP4 或 WebM。')
   return new Promise((resolve,reject)=>{
     const reader=new FileReader()

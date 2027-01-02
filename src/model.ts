@@ -12,15 +12,30 @@ export const categories:Category[] = [
   {id:'生日',title:'生日快樂',max:60,color:'#ffad66',hint:'把祝福送給壽星',plate:10},
   {id:'假訊息',title:'假訊息回報',max:60,color:'#ff8b87',hint:'提供線索，協助查證',special:true},
 ]
+export const prompts:Record<string,string>={
+  靠北:'靠北是門藝術，\n酸也可以很有風度！',
+  告白:'青春怎能留白？\n三年別忘告白！',
+  詩文:'都說一鳴驚人，\n就看你怎樣以詩圈粉！',
+  遺失物:'失主不想變施主，\n記得關注此服務！',
+  限動:'都說好事傳千里 (?\n必須給它即時傳出去 !',
+  問答:'不怕你問 只怕你一失神，\n就已築起 千行蓋樓文！',
+  生日:'當玩膩了蛋糕、蠟燭、刮鬍泡，\n還有什麼祝福比上靠北更「終生難忘」！',
+  假訊息:'歡迎針對虛假訊息進行回報，\n小編將盡速處理！'
+}
 export const plates=['特別處理','一中生投稿','訪客投稿','一中生告白','訪客告白','串詩文','串民調','串問答','遺失物協尋','遺失物招領','生日快樂','串新聞']
 // Append only, because saved drafts store the index. Include a licensed @font-face in style.css.
 export const fonts=[
   {name:'粉圓',family:'Huninn'},
   {name:'芫荽',family:'Iansui'},
-  {name:'系統黑體',family:'sans-serif'}
+  {name:'系統黑體',family:'sans-serif'},
+  {name:'生活',family:'AbbrFes',literal:true},
+  {name:'隨峰',family:'ThePeak'}
 ]
-export const policyVersion='v4-01'
-export const maxBytes=10*1024*1024
+export const policyVersion='v4-03'
+export const maxMiB=16
+export const maxBytes=maxMiB*1024*1024
+export const wireLimit=4*Math.ceil(maxBytes/3)+131072
+export const sizeError='本篇附件合計超過 '+maxMiB+' MiB，請縮小檔案或改貼連結。'
 export const accepted=['image/jpeg','image/png','image/gif','image/webp','video/mp4','video/webm']
 export type Asset={type:string; data?:string; key?:string}
 export type Page={text:string; font:number; align:number; size:number; media?:Asset; sourceIndex?:number}
@@ -70,7 +85,7 @@ export function issue(d:Draft,student:boolean,editor=false):string {
       if(p.media.data) bytes+=p.media.data.length*3/4-(p.media.data.endsWith('==')?2:p.media.data.endsWith('=')?1:0)
     }else if(!p.text.trim())return '請填寫每一版的文字，或選擇附件。'
   }
-  if(bytes>maxBytes)return '本篇附件合計超過 10 MiB，請縮小檔案或改貼連結。'
+  if(bytes>maxBytes)return sizeError
   if(count(d)>c.max)return '超過 '+c.max+' 字限制，請縮短內容。'
   return ''
 }

@@ -1,6 +1,6 @@
 import React,{useState} from 'react'
 import {FileImage,Text,Plus,Trash2,Link2,AlignLeft,AlignCenter,AlignRight,Upload,TriangleAlert,Heart,Feather,Search,Smartphone,ChartColumn,Gift,OctagonAlert} from 'lucide-react'
-import {categories,categoryOf,blankPage,count,plates,fonts,accepted,issue,conflict} from './model.ts'
+import {categories,categoryOf,blankPage,count,plates,fonts,accepted,issue,conflict,prompts,maxBytes,maxMiB,sizeError} from './model.ts'
 import type {Draft,Page} from './model.ts'
 import {Preview} from './preview.tsx'
 import {readFile,errorText} from './client.ts'
@@ -20,6 +20,7 @@ export function Categories({draft,select}:{draft:Draft;select:(v:Draft)=>void}){
 type Props={draft:Draft;student:boolean;setDraft?:(d:Draft)=>void;editor?:boolean;download?:string;children?:React.ReactNode;detected?:boolean;setStudent?:(value:boolean)=>void}
 export function Editor({draft:d,student,setDraft,editor=false,children,download,detected,setStudent}:Props){
   const [page,setPage]=useState(0),[error,setError]=useState(''),[reading,setReading]=useState(false)
+  const [showLink,toggleLink]=useState(!!d.videoUrl)
   const i=Math.min(d.pages.length-1,page),p=d.pages[i],c=categoryOf(d)
   const modify=(fields:Partial<Page>)=>setDraft?.({...d,pages:d.pages.map((v,n)=>n===i?{...v,...fields}:v)})
   const problem=issue(d,student,editor)
@@ -48,7 +49,7 @@ export function Editor({draft:d,student,setDraft,editor=false,children,download,
       {editor&&<div className="row"><div>投稿身分<small style={{display:'block'}}>系統判定為{detected?'一中生':'訪客'}</small></div>
         {setDraft&&setStudent?<div className="segments">{[true,false].map(v=><button key={String(v)} aria-pressed={student===v} onClick={()=>{
           if(v!==student){setStudent(v);setDraft({...d,plate:0})}
-        }}>{v?'一中生':'訪客'}</button>)}</div>:<b>{student?'一中生':'訪客'}</b>}
+        }}>{v?'一中':'訪客'}</button>)}</div>:<b>{student?'一中生':'訪客'}</b>}
       </div>}
       {setDraft&&editor&&!c.special&&<label className="row">抽換底板<select value={d.plate} onChange={e=>setDraft({...d,plate:Number(e.target.value)})}>
         <option value={0}>自動選板 · {plates[auto]}</option>
@@ -62,12 +63,17 @@ export function Editor({draft:d,student,setDraft,editor=false,children,download,
             if(!f)return
             if(p.text&&!confirm('每版限一種內容。要用附件取代本版文字嗎？若要保留文字，請取消並新增第二版。'))return
             setReading(true);setError('')
-            try{const media=await readFile(f);modify({...blankPage(),media})}
+            try{
+              const other=d.pages[1-i]?.media?.data
+              const used=other?other.length*3/4-(other.endsWith('==')?2:other.endsWith('=')?1:0):0
+              if(f.size+used>maxBytes)throw Error(sizeError)
+              const media=await readFile(f);modify({...blankPage(),media})
+            }
             catch(e){setError(errorText(e))}finally{setReading(false)}
           }}/>
         </label>
       </div>}
-      {!p.media&&(setDraft?<textarea rows={5} value={p.text} disabled={reading} aria-label="投稿內容" placeholder="想說什麼？直接在這裡寫下來。" maxLength={600}
+      {!p.media&&(setDraft?<textarea rows={5} value={p.text} disabled={reading} aria-label="投稿內容" placeholder={prompts[c.id]} maxLength={600}
         onChange={e=>modify({text:e.target.value})}/>:<p className="prose">{p.text}</p>)}
       {p.media&&<span className="muted"><FileImage size={16}/> {p.media.type} · 獨立一版</span>}
       {setDraft&&!p.media&&!c.special&&<>
@@ -78,9 +84,18 @@ export function Editor({draft:d,student,setDraft,editor=false,children,download,
           <option value={92}>自動</option><option value={72}>適中</option><option value={56}>小巧</option>
         </select></label></div>
       </>}
-      {setDraft?<div className="linkinput"><label htmlFor="media-link"><Link2 size={16}/> 外部媒體連結（選填）</label>
-        <input id="media-link" type="url" placeholder="https://…" value={d.videoUrl} onChange={e=>setDraft({...d,videoUrl:e.target.value.trim()})}/>
-        {!editor&&<small>附件合計 10 MiB 以內，可用 JPG、PNG、GIF、WebP、MP4、WebM。大檔請改貼連結並附簡短說明。</small>}</div>:
+      {setDraft?<div className="linkinput">
+        {!editor&&<small>兩版附件合計上限 {maxMiB} MiB，支援 JPG、PNG、GIF、WebP、MP4、WebM。</small>}
+        {editor?<label htmlFor="media-link"><Link2 size={16}/> 外部媒體連結（選填）</label>:
+          <label className="accept link-option"><input type="checkbox" aria-controls="media-link" checked={showLink}
+            onChange={e=>{
+              const on=e.target.checked
+              if(!on&&d.videoUrl&&!confirm('關閉後會移除外部連結，確定移除？'))return
+              if(!on)setDraft({...d,videoUrl:''})
+              toggleLink(on)
+            }}/>附上外部媒體連結</label>}
+        {(editor||showLink)&&<input id="media-link" aria-label="外部媒體連結（選填）" type="url" placeholder="貼上 IG、YouTube 或雲端硬碟連結" value={d.videoUrl} onChange={e=>setDraft({...d,videoUrl:e.target.value.trim()})}/>}
+      </div>:
         d.videoUrl&&<a className="external" href={d.videoUrl} target="_blank" rel="noreferrer"><Link2 size={16}/>{d.videoUrl}</a>}
       {setDraft&&editor&&d.videoUrl&&!problem&&<a className="external" href={d.videoUrl} target="_blank" rel="noreferrer">另開外部媒體連結</a>}
       {error&&<div className="warn">{error}</div>}

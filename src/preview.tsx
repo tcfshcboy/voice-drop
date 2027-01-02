@@ -29,7 +29,7 @@ async function image(src:string){
   const im=new Image()
   im.src=src
   await im.decode()
-  if(im.naturalWidth*im.naturalHeight>32_000_000)throw Error('圖片解析度過大。')
+  if(im.naturalWidth*im.naturalHeight>50_000_000)throw Error('圖片解析度過大。')
   return im
 }
 const dataUrl=(p:Page)=>'data:'+p.media!.type+';base64,'+p.media!.data
@@ -55,13 +55,23 @@ export async function render(canvas:HTMLCanvasElement,p:Page,id:number){
     return ''
   }
   if(p.text.length<=150&&p.text.split('\n').length<=13){
+    // Shape each grapheme separately for AbbrFes. Its word ligatures can change a post's meaning.
+    const literal=fonts[p.font].literal
+    const glyphs=(text:string)=>segment?Array.from(segment.segment(text),v=>v.segment):Array.from(text)
     for(let size=p.size;size>=40;size-=2){
       ctx.font=size+'px '+font
-      const width=(t:string)=>ctx.measureText(t).width
+      const advance=(t:string)=>ctx.measureText(t).width
+      const width=(t:string)=>literal?glyphs(t).reduce((sum,g)=>sum+advance(g),0):advance(t)
       const lines=wrap(p.text,width),step=Math.round(size*1.38)
       if((lines.length-1)*step+size<=748&&lines.every(s=>width(s)<=684)){
         ctx.textAlign=(['left','center','right'] as const)[p.align]
-        lines.forEach((line,n)=>ctx.fillText(line,[198,540,882][p.align],675+(n-(lines.length-1)/2)*step))
+        lines.forEach((line,n)=>{
+          const y=675+(n-(lines.length-1)/2)*step
+          if(!literal){ctx.fillText(line,[198,540,882][p.align],y);return}
+          ctx.textAlign='left'
+          let x=198+(684-width(line))*p.align/2
+          for(const g of glyphs(line)){ctx.fillText(g,x,y);x+=advance(g)}
+        })
         return size+' px · '+lines.length+' 行'
       }
     }
