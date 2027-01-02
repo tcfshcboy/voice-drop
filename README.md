@@ -1,16 +1,18 @@
 # 🍡 靠北臺中一中 · Voice Drop v4
 
-這是 v4 的應用程式原始碼。正式版由 Sites 提供前端和同源 API，GitHub Pages 的 main 只保留原網址入口。請勿將這個分支當作靜態網站直接部署。
+正式前端由 main 的 GitHub Actions 建置並發佈至 [GitHub Pages](https://tcfshcboy.github.io/voice-drop/)。投稿與管理頁共用同一個前端，伺服器在 Sites 獨立運行，透過 Google 登入核對身分並連接私有的試算表與附件。應用程式密鑰只能存於後端。
 
 ## 使用與驗收
 
-[正式投稿](https://voice-drop-tcfsh.rubymidge512.chatgpt.site/) 需要經驗證的 Google 帳號。表單和附件使用獨立的私有空間，未搬移 v3 和測試稿。稿號延續既有計數，避免新舊回執重號。Google 信箱及帳號識別碼會隨投稿保存，撤文與資料刪除要分別處理。
+[正式投稿](https://tcfshcboy.github.io/voice-drop/) 需要經驗證的 Google 帳號。表單和附件使用獨立的私有空間，未搬移 v3 和測試稿。稿號延續既有計數，避免新舊回執重號。Google 信箱及帳號識別碼會隨投稿保存，撤文與資料刪除要分別處理。
+
+使用 Node.js 24，在乾淨的工作目錄執行 `npm ci`、`npm test`、`npm run build:pages`、`node server/check-pages.mjs dist /voice-drop/`。只發佈 dist。分支及 PR 只執行驗證，main 的推送才會更新 Pages。API 變更需另行發佈 Sites，再上線相應前端。Google 的授權 JavaScript 來源與後端的跨網域白名單使用 https://tcfshcboy.github.io，該來源下其他專案也應限制寫入權限。跨網域許可不取代後端 Google 憑證及管理員檢查。
 
 正式 Sites 版本使用 Node.js 24 執行 `npm ci`、`npm test`、`npx tsc --noEmit`、`npx vite build --mode live --outDir dist/client`、`node server/sites.mjs dist`。只部署 dist/client 與 dist/server。正式 Worker 以 /api/live/ 處理請求，拒絕舊版 /api/ 直接呼叫。正式環境允許經 Google 驗證的投稿者，審稿仍限指定帳號。請勿將此打包指令用於隔離測試。
 
-若需回復舊入口，將 main 的 index.html 還原至切換前版本並等候 Pages 部署完成。正式與測試儲存位置須分開，切勿還原或清空收件資料。
+若需暫時回復 Sites 備援入口，從 backup/before-pages-v4-00e2a2c 取回原樣的 index.html。CI 會辨認此版本，保留根目錄轉址並部署 /voice-drop/check/ 驗收頁。此模式只限小編，伺服器會核對身分及投稿格式，審稿和回執僅存在單一分頁，不會寫入正式收件表。恢復 v4 入口後，驗收頁即停止部署。切勿還原或清空收件資料。
 
-- 投稿首頁在 /。審稿入口請收藏 /#/admin。投稿頁不提供後台按鈕，管理 API 每次核驗身分。
+- 投稿首頁在 /voice-drop/。審稿入口請收藏 /voice-drop/#/admin。投稿頁不提供後台按鈕，管理 API 每次核驗身分。
 - 「公告」工作表的 A2 為標題，B2 為內文，C2 為顯示日期，D2 填「是」或勾選核取方塊即啟用。空白內文不顯示。日期只是標示，不排程。練習版不讀試算表。
 - 短稿號從 VD-000001 起算。不要刪除或重設 VD_SEQUENCE。跳號可能是寫入失敗，請以已收到的回執為準。長 ID 用於資料關聯，不提供公開查稿功能。
 - 系統依 Google 信箱和學校網域判斷身分。小編可在待審時修正顯示身分，會重選底板，保留驗證結果與 H 欄原值。對調兩版會連同格式和附件一起交換。待發布可一鍵標記已發布，網址選填。取消標記只更正內部狀態。
