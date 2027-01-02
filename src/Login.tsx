@@ -24,30 +24,40 @@ export default function Login({config,onLogin,admin=false}:{config:Config;onLogi
   signRef.current=sign
   useEffect(()=>{
     if(config.demo)return
-    let active=true
+    let active=true,renderedWidth=0
+    const fitButton=()=>{
+      const slot=button.current
+      if(!active||!slot||!window.google)return
+      const width=Math.min(400,slot.clientWidth)
+      if(!width||width===renderedWidth)return
+      renderedWidth=width
+      slot.replaceChildren()
+      window.google.accounts.id.renderButton(slot,{theme:'outline',size:'large',shape:'pill',width,locale:'zh_TW'})
+    }
+    const resize=new ResizeObserver(fitButton)
     const render=()=>{
       if(!active||!button.current||!window.google)return
-      button.current.innerHTML=''
       window.google.accounts.id.initialize({client_id:config.clientId,auto_select:false,callback:r=>{if(active)signRef.current(r.credential)}})
-      window.google.accounts.id.renderButton(button.current,{theme:'filled_black',size:'large',shape:'pill',width:260})
+      resize.observe(button.current)
+      fitButton()
     }
     let script:HTMLScriptElement|undefined
     if(window.google)render()
     else{
       script=document.createElement('script')
-      script.src='https://accounts.google.com/gsi/client'
+      script.src='https://accounts.google.com/gsi/client?hl=zh_TW'
       script.onload=render
       script.onerror=()=>setError('Google 登入載入失敗，請重試。')
       document.head.appendChild(script)
     }
-    return ()=>{active=false;script?.remove()}
+    return ()=>{active=false;resize.disconnect();script?.remove()}
   },[config])
   return <div className="login">
     {config.demo?<><p>使用本機測試帳號，請勿輸入真實個資。</p>
       {admin?<button disabled={busy} onClick={()=>sign('editor')}><PenLine/>測試小編</button>:<>
         <button disabled={busy} onClick={()=>sign('student')}><BadgeCheck/>測試一中生</button>
         <button disabled={busy} onClick={()=>sign('visitor')}><UserRound/>測試訪客</button></>}</>:
-      <><p>{admin?'請使用指定的小編 Google 帳號。':'使用 Google 帳號登入。系統會自動選擇身分底板。'}</p><div ref={button}/></>}
+      <>{admin&&<p>請使用指定的小編 Google 帳號。</p>}<div className="google-slot" ref={button}/></>}
     {busy&&<span>驗證中…</span>}{error&&<div role="alert" className="warn">{error}</div>}
   </div>
 }
